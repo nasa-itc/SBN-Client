@@ -21,6 +21,16 @@
 #include "sbn_client_logger.h"
 #include "sbn_client_defs.h"
 
+/*
+** SBN's packed header carries the message size as SBN_MsgSz_t. SBN v7 made it a uint32
+** (header 11 -> 13 bytes) and packs it with Pack_UInt32 in SBN_PackMsg/SBN_UnpackMsg.
+** sbn_client builds its headers by hand, so pack the size the same way SBN does and
+** fail the build if SBN's size type changes width again.
+*/
+CompileTimeAssert(sizeof(SBN_MsgSz_t) == sizeof(uint32), SbnClientMsgSzMustBeUint32);
+#define SBN_CLIENT_PACK_MSGSZ(PackPtr, Sz)      Pack_UInt32((PackPtr), (uint32)(Sz))
+#define SBN_CLIENT_UNPACK_MSGSZ(PackPtr, SzPtr) Unpack_UInt32((PackPtr), (SzPtr))
+
 /************************************************************************
 ** Type Definitions
 *************************************************************************/
