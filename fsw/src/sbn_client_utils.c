@@ -23,6 +23,7 @@
 /* End additional includes for hostname snippet */
 
 #include "sbn_client_utils.h"
+#include "cfe_sb_platform_cfg.h" /* CFE_PLATFORM_SB_HIGHEST_VALID_MSGID */
 
 extern CFE_SBN_Client_PipeD_t PipeTbl[CFE_PLATFORM_SBN_CLIENT_MAX_PIPES];
 
@@ -79,6 +80,14 @@ int CFE_SBN_CLIENT_ReadBytes(int sockfd, unsigned char *msg_buffer,
 {
     int bytes_received = 0;
     int total_bytes_recd = 0;
+
+    /* Never read more than the caller's buffer holds (nasa/SBN-Client#11) */
+    if (MsgSz > CFE_SBN_CLIENT_MAX_MESSAGE_SIZE)
+    {
+        log_message("SBN_CLIENT: CFE_SBN_CLIENT_ReadBytes: MsgSz (%u) > CFE_SBN_CLIENT_MAX_MESSAGE_SIZE (%u)\n",
+                    (unsigned int)MsgSz, (unsigned int)CFE_SBN_CLIENT_MAX_MESSAGE_SIZE);
+        return CFE_SBN_CLIENT_BAD_ARGUMENT;
+    }
     
     /* TODO:Some kind of timeout on this? */
     while (total_bytes_recd != MsgSz)
@@ -224,7 +233,7 @@ int send_heartbeat(int sockfd)
     Pack_t Pack;
     Pack_Init(&Pack, sbn_header, 0 + SBN_PACKED_HDR_SZ, 0);
     
-    Pack_UInt16(&Pack, 0);
+    SBN_CLIENT_PACK_MSGSZ(&Pack, 0);
     Pack_UInt8(&Pack, SBN_HEARTBEAT_MSG);
     // TODO: should not hardcode CpuID (2) and Spacecraft ID (0x42)
     Pack_UInt32(&Pack, 2);
@@ -364,4 +373,17 @@ int connect_to_server(const char *server_ip, uint16_t server_port)
     }
 
     return sockfd;
+}
+
+/*
+** NOS3 (cFS v7): cFE's CFE_MSG_SetMsgId, from cfe_msg_msgid_v1.c compiled into this library,
+** now validates the MID with CFE_SB_IsValidMsgId. That function lives in cFE's SB module, which
+** sbn_client.so doesn't contain, so onair's dlopen of the library failed with an undefined
+** symbol. Provide the same check as cFE's cfe_sb_msg_id_util.c, as this library does for the
+** other SB calls it stands in for.
+*/
+bool CFE_SB_IsValidMsgId(CFE_SB_MsgId_t MsgId)
+{
+    return (!CFE_SB_MsgId_Equal(MsgId, CFE_SB_INVALID_MSG_ID) &&
+            CFE_SB_MsgIdToValue(MsgId) <= CFE_PLATFORM_SB_HIGHEST_VALID_MSGID);
 }

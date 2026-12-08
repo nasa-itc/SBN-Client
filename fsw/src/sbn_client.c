@@ -47,8 +47,9 @@ void SendSubToSbn(int SubType, CFE_SB_MsgId_t MsgID,
 {
     char Buf[SBN_PACKED_SUB_SZ] = {0};
     Pack_t Pack;
+    Pack_t SizePack;
     Pack_Init(&Pack, Buf, SBN_PACKED_SUB_SZ, 0);
-    Pack_Int16(&Pack, 67); //KB: Size?
+    SBN_CLIENT_PACK_MSGSZ(&Pack, 0); /* body size, filled in below once the body is packed */
     Pack_UInt8(&Pack, SubType);
     Pack_UInt32(&Pack, 2); // cpuID
     // Pack_UInt32(&Pack, 0x42); // spacecraft ID
@@ -59,6 +60,10 @@ void SendSubToSbn(int SubType, CFE_SB_MsgId_t MsgID,
     Pack_MsgID(&Pack, MsgID);
     // Pack_UInt32(&Pack, 0x08FA);
     Pack_Data(&Pack, &QoS, sizeof(QoS)); /* 2 uint8's */
+
+    /* SBN reads exactly MsgSz body bytes after the header: ident + count + (MID + QoS) */
+    Pack_Init(&SizePack, Buf, SBN_PACKED_HDR_SZ, 0);
+    SBN_CLIENT_PACK_MSGSZ(&SizePack, Pack.BufUsed - SBN_PACKED_HDR_SZ);
 
     // printf("SBN_CLIENT SendSubtoSbn: sockfd: %d SubType = %d, MsgID = %lu, MsgSz = %d, Msg = 0x", sbn_client_sockfd, SubType, MsgID.Value, Pack.BufUsed);
     // for(size_t i = 0; i < Pack.BufUsed; i++)
@@ -98,7 +103,7 @@ int32 recv_msg(int32 sockfd)
     {
         Pack_t Pack;
         Pack_Init(&Pack, sbn_hdr_buffer, SBN_PACKED_HDR_SZ, 0);
-        Unpack_Int16(&Pack, &MsgSz);
+        SBN_CLIENT_UNPACK_MSGSZ(&Pack, &MsgSz);
         Unpack_UInt8(&Pack, &MsgType);
         Unpack_UInt32(&Pack, &CpuID);
         Unpack_UInt32(&Pack, &SpacecraftID);
